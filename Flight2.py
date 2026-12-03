@@ -14,9 +14,9 @@ stops sending commands. Ctrl+C lands the drone.
 import sys
 import time
 
-from drone_console import Drone, cmd_arm, cmd_disarm, cmd_land, cmd_mode, cmd_photo, cmd_takeoff, normalise_address
+from drone_console import Drone, cmd_arm, cmd_disarm, cmd_land, cmd_mode, cmd_photo, cmd_takeoff, normalise_address, pixhawk_address_on_pi
 
-ADDRESS = sys.argv[1] if len(sys.argv) > 1 else "tcp:127.0.0.1:5762"  # bridge port on the Pi
+ADDRESS = sys.argv[1] if len(sys.argv) > 1 else None  # None: find the Pixhawk automatically
 ALTITUDE = 5  # metres
 HOVER_SECONDS = 10
 PHOTO_AFTER_SECONDS = 5  # into the hover, so the drone has settled
@@ -58,12 +58,17 @@ def land_and_disarm(drone):
 
 
 def main():
-    print(f"Connecting to {ADDRESS} ...")
+    address = ADDRESS or pixhawk_address_on_pi()
+    if address is None:
+        print("Can't find the Pixhawk: no Pixhawk on a USB port, and the bridge isn't running.")
+        print("Check the Pixhawk is powered and its USB cable is plugged into the Pi.")
+        return
+    print(f"Connecting to {address} ...")
     try:
-        drone = Drone(normalise_address(ADDRESS), source_component=192)
+        drone = Drone(normalise_address(address), source_component=192)
         drone.connect()
     except Exception as exc:
-        print(f"Could not connect: {exc}. Is the bridge running? systemctl status mars-drone-bridge")
+        print(f"Could not connect: {exc}")
         return
     drone.wait_until(lambda: drone.position() is not None and "GPS_RAW_INT" in drone.state, 10)
     print(f"Connected. Plan: up {ALTITUDE} m, hover {HOVER_SECONDS} s with a USB-camera picture, land, disarm.")

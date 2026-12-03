@@ -22,9 +22,8 @@ import subprocess
 import sys
 import time
 
-from drone_console import Drone, ask_yes, mavlink, normalise_address, result_text
+from drone_console import Drone, ask_yes, mavlink, normalise_address, pixhawk_address_on_pi, result_text
 
-DEFAULT_ADDRESS = "tcp:127.0.0.1:5762"  # bridge port reserved for scripts on the Pi
 SOURCE_COMPONENT = 191  # not 190, so replies don't mix with the laptop console's
 FLIGHTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "flights")
 MIN_SATELLITES = 8
@@ -215,7 +214,7 @@ def main():
     parser = argparse.ArgumentParser(description="Photo mission: take off, face north, photo + GPS, land.")
     parser.add_argument("--alt", type=float, default=20, help="altitude in metres above home (default 20)")
     parser.add_argument("--photo-only", action="store_true", help="don't fly: just take a photo and save the position")
-    parser.add_argument("--address", default=DEFAULT_ADDRESS, help=f"MAVLink address (default {DEFAULT_ADDRESS})")
+    parser.add_argument("--address", help="MAVLink address (default: the bridge if running, else the Pixhawk's USB port)")
     parser.add_argument("--camera-cmd", help="camera command to use instead of auto-detect, with {file} for the output path")
     opts = parser.parse_args()
     if not 2 <= opts.alt <= 50:
@@ -227,12 +226,16 @@ def main():
         folder = os.path.join(FLIGHTS_DIR, time.strftime("%Y-%m-%d_%H-%M-%S") + f"_{suffix}")
         suffix += 1
 
-    log(f"Connecting to {opts.address}")
-    drone = Drone(normalise_address(opts.address), source_component=SOURCE_COMPONENT)
+    address = opts.address or pixhawk_address_on_pi()
+    if address is None:
+        log("Can't find the Pixhawk: no Pixhawk on a USB port, and the bridge isn't running.")
+        return 1
+    log(f"Connecting to {address}")
+    drone = Drone(normalise_address(address), source_component=SOURCE_COMPONENT)
     try:
         drone.connect()
     except Exception as exc:
-        log(f"Could not connect: {exc}. Is the bridge running? systemctl status mars-drone-bridge")
+        log(f"Could not connect: {exc}")
         return 1
     log(f"Connected to {drone.firmware}, mode {drone.mode}")
     # Position and GPS messages only start arriving a moment after connecting.

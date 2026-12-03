@@ -17,6 +17,7 @@ import math
 import os
 import shlex
 import shutil
+import socket
 import subprocess
 import threading
 import time
@@ -45,6 +46,23 @@ STREAMS = {
     mavlink.MAVLINK_MSG_ID_GPS_RAW_INT: 1,
     mavlink.MAVLINK_MSG_ID_VFR_HUD: 2,
 }
+
+
+BRIDGE_PORT_ON_PI = 5762  # the bridge's port for programs running on the Pi itself
+USB_PIXHAWKS = "/dev/serial/by-id/*"
+
+
+def pixhawk_address_on_pi():
+    """How a script running on the Pi reaches the Pixhawk: through the bridge
+    when it is running (it holds the USB cable), otherwise straight to the
+    Pixhawk's USB cable. None if neither is there."""
+    try:
+        with socket.create_connection(("127.0.0.1", BRIDGE_PORT_ON_PI), timeout=1):
+            return f"tcp:127.0.0.1:{BRIDGE_PORT_ON_PI}"
+    except OSError:
+        pass
+    pixhawks = sorted(glob.glob(USB_PIXHAWKS))
+    return pixhawks[0] if pixhawks else None
 
 
 def normalise_address(address):
