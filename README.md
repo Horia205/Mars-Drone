@@ -144,6 +144,7 @@ Port 5761 is a second free port, so Mission Planner / QGroundControl can connect
 | `speed <m/s>` | horizontal speed for goto |
 | `land` / `rtl` | land here / return home and land |
 | `param <NAME> [value]` | read or set an autopilot parameter |
+| `photo` | picture with the USB camera + GPS position in a text file, saved in `photos/`. Only when the console runs on the Pi (see [docs/FLYING.md](docs/FLYING.md), "Taking photos from the console") |
 | `quit` | close the console (the drone keeps its current mode) |
 
 ArduPilot disarms by itself about 10 s after arming if you don't take off, so type `arm` and then `takeoff` straight away.

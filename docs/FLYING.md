@@ -195,6 +195,29 @@ Wait about 20 seconds, then unplug the battery.
 
 ---
 
+## Taking photos from the console (USB camera)
+
+The console's `photo` command takes a picture with a **USB camera plugged into the Pi**. It also writes a text file with the GPS position: latitude, longitude, altitude, heading, and whether the GPS had a fix. The camera is on the Pi, so for photos **run the console on the Pi**, over SSH:
+
+```bash
+ssh -t EngineeringStudent@<pi-ip> "cd ~/mars-drone && /opt/mars-drone/venv/bin/python drone_console.py tcp:127.0.0.1:5762"
+```
+
+All the usual commands work there too. Then:
+
+```
+drone> photo
+Photo saved: /home/<user>/mars-drone/photos/photo_<date>_<time>.jpg
+GPS saved  : /home/<user>/mars-drone/photos/photo_<date>_<time>.txt
+```
+
+- Port 5762 is the bridge's port for programs on the Pi. Don't run `Flight1.py` or `mission.py` at the same time as this console.
+- To copy the photos to the laptop, in PowerShell: `scp -r EngineeringStudent@<pi-ip>:~/mars-drone/photos .`
+- If it says *No USB camera found*, check the camera is plugged in: `ls /dev/v4l/by-id/` on the Pi should list a `usb-...` entry. To choose a camera yourself, add `--camera /dev/videoN` to the start command.
+- `fswebcam`, the camera program, is installed by `pi/setup_pi.sh`. On an older setup: `sudo apt install fswebcam`.
+
+---
+
 ## Part 4: Photo mission (take off to 20 m, face north, photo + GPS, land)
 
 `mission.py` does the whole flight by itself:

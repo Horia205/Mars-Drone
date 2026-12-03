@@ -12,9 +12,12 @@ Type `help` at the prompt for the list of commands.
 """
 
 import argparse
+import glob
 import math
 import os
 import shlex
+import shutil
+import subprocess
 import threading
 import time
 
@@ -32,6 +35,8 @@ mavlink = mavutil.mavlink
 DEFAULT_PORT = 5760
 LINK_TIMEOUT = 3.0  # seconds without a heartbeat before we warn about the link
 EARTH_RADIUS = 6378137.0
+PHOTOS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "photos")
+camera_device = None  # USB camera for 'photo'; None = find it automatically (--camera overrides)
 
 # Messages we ask the Pixhawk to stream to us, and how often (Hz).
 STREAMS = {
@@ -423,6 +428,48 @@ def cmd_param(drone, args):
     print(f"{name.upper()} is now {value:g}" if value is not None else "No reply - parameter may not exist.")
 
 
+def find_usb_camera():
+    """First USB camera on this computer. On a Pi the ribbon camera also creates
+    /dev/video* devices, so look for USB ones by name instead of using /dev/video0."""
+    cameras = sorted(glob.glob("/dev/v4l/by-id/usb-*-video-index0"))
+    return cameras[0] if cameras else None
+
+
+def cmd_photo(drone, args):
+    if shutil.which("fswebcam") is None:
+        print("fswebcam not found. The USB camera is on the Pi, so 'photo' only works when this")
+        print("console runs on the Pi (see docs/FLYING.md). On the Pi: sudo apt install fswebcam")
+        return
+    device = camera_device or find_usb_camera()
+    if device is None:
+        print("No USB camera found. Is it plugged into the Pi? Check with: ls /dev/v4l/by-id/")
+        return
+
+    os.makedirs(PHOTOS_DIR, exist_ok=True)
+    name = time.strftime("photo_%Y-%m-%d_%H-%M-%S")
+    image = os.path.join(PHOTOS_DIR, name + ".jpg")
+    pos = drone.position()  # note the position now; the camera takes a couple of seconds
+    hud = drone.state.get("VFR_HUD")
+    # -S 10: skip 10 frames so the camera's auto-exposure settles first
+    result = subprocess.run(
+        ["fswebcam", "-q", "-d", device, "-r", "1280x720", "--no-banner", "-S", "10", image],
+        capture_output=True, text=True, timeout=30,
+    )
+    if result.returncode != 0 or not os.path.exists(image):
+        print(f"The camera failed: {(result.stderr or result.stdout).strip() or 'no image written'}")
+        return
+
+    valid = pos is not None and drone.gps_fix() >= 3 and pos[:2] != (0, 0)
+    with open(os.path.join(PHOTOS_DIR, name + ".txt"), "w") as f:
+        f.write(f"image: {name}.jpg\n")
+        if pos:
+            f.write(f"latitude: {pos[0]:.7f}\nlongitude: {pos[1]:.7f}\naltitude_above_home_m: {pos[2]:.1f}\n")
+        f.write(f"heading_deg: {hud.heading if hud else 'unknown'}\n")
+        f.write(f"position_valid: {'yes' if valid else 'NO - no GPS fix'}\n")
+    print(f"Photo saved: {image}")
+    print(f"GPS saved  : {os.path.join(PHOTOS_DIR, name + '.txt')}" + ("" if valid else "  (no GPS fix - position not valid)"))
+
+
 def cmd_help(drone, args):
     width = max(len(usage) for usage, _ in COMMANDS.values())
     for name, (usage, text) in COMMANDS.items():
@@ -442,6 +489,7 @@ COMMANDS = {
     "land": ("land", "land where it is"),
     "rtl": ("rtl", "return to launch point and land"),
     "param": ("param <NAME> [value]", "read or change an autopilot parameter"),
+    "photo": ("photo", "take a picture with the USB camera and save the GPS position"),
     "help": ("help", "this list"),
     "quit": ("quit", "close the console (the drone keeps its current mode)"),
 }
@@ -455,7 +503,10 @@ def main():
         help="Pi IP address (e.g. 192.168.1.50), a full MAVLink address like tcp:IP:5760, or a serial port",
     )
     parser.add_argument("--baud", type=int, default=57600, help="baud rate, only used for serial ports")
+    parser.add_argument("--camera", help="USB camera device for 'photo', e.g. /dev/video1 (default: find it)")
     opts = parser.parse_args()
+    global camera_device
+    camera_device = opts.camera
 
     address = normalise_address(opts.address)
     print(f"Connecting to {address} ...")
