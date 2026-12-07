@@ -13,6 +13,10 @@ What the lock adds to Flight 2:
 - it prints how far the drone is from that point, and lands if it drifts too far
 - it waits until the drone is steady before taking the picture
 
+The picture is flattened (fisheye lens corrected) automatically, as long as the
+camera has been calibrated once with fisheye.py - Flight3 checks this before
+take-off. Photos are saved in photos/ next to this file.
+
 The RC pilot can take over at any time with the mode switch; the script then
 stops sending commands. Ctrl+C lands the drone.
 """
@@ -22,7 +26,7 @@ import sys
 import time
 
 from drone_console import (
-    EARTH_RADIUS, Drone, cmd_arm, cmd_disarm, cmd_land, cmd_mode, cmd_photo, cmd_takeoff, mavlink,
+    EARTH_RADIUS, Drone, ask_yes, cmd_arm, cmd_disarm, cmd_land, cmd_mode, cmd_photo, cmd_takeoff, mavlink,
     normalise_address, pixhawk_address_on_pi,
 )
 
@@ -113,6 +117,21 @@ def wait_until_steady(drone, lock):
     return True
 
 
+def camera_calibrated():
+    """True if photos will be flattened: OpenCV installed and the camera calibrated."""
+    try:
+        import fisheye  # needs OpenCV
+    except ImportError:
+        print("OpenCV is not installed, so the photo won't be flattened (re-run pi/setup_pi.sh).")
+        return False
+    if fisheye.load_calibration() is None:
+        print("The camera isn't calibrated yet, so the photo won't be flattened.")
+        print("Calibrate it first: python fisheye.py calibrate (docs/FLYING.md, 'Fisheye camera').")
+        return False
+    print("Camera calibrated: the photo will be flattened.")
+    return True
+
+
 def take_picture(drone):
     try:
         cmd_photo(drone, [])
@@ -154,6 +173,9 @@ def main():
     print(f"Connected. Plan: up {ALTITUDE} m, hover {HOVER_SECONDS} s locked in place, picture, land, disarm.")
 
     if drone.position() is None or not gps_good_enough(drone):
+        return
+    if not camera_calibrated() and not ask_yes("Fly anyway, with a round (fisheye) photo?"):
+        print("Not flying.")
         return
 
     # The lock: the take-off spot and heading, at the hover altitude.

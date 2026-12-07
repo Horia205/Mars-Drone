@@ -10,3 +10,5 @@ terrain/
 eeprom.bin
 flights/
 photos/
+calibration_photos/
+board.png

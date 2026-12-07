@@ -38,6 +38,7 @@ LINK_TIMEOUT = 3.0  # seconds without a heartbeat before we warn about the link
 EARTH_RADIUS = 6378137.0
 PHOTOS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "photos")
 camera_device = None  # USB camera for 'photo'; None = find it automatically (--camera overrides)
+photo_resolution = "1920x1080"  # asked of the camera; it uses its nearest size (--resolution overrides)
 
 # Messages we ask the Pixhawk to stream to us, and how often (Hz).
 STREAMS = {
@@ -453,38 +454,66 @@ def find_usb_camera():
     return cameras[0] if cameras else None
 
 
-def cmd_photo(drone, args):
+def capture_usb_photo(path, device=None):
+    """Take one picture with the USB camera. Returns an error message, or None if it worked."""
     if shutil.which("fswebcam") is None:
-        print("fswebcam not found. The USB camera is on the Pi, so 'photo' only works when this")
-        print("console runs on the Pi (see docs/FLYING.md). On the Pi: sudo apt install fswebcam")
-        return
-    device = camera_device or find_usb_camera()
+        return ("fswebcam not found. The USB camera is on the Pi, so 'photo' only works when this\n"
+                "console runs on the Pi (see docs/FLYING.md). On the Pi: sudo apt install fswebcam")
+    device = device or camera_device or find_usb_camera()
     if device is None:
-        print("No USB camera found. Is it plugged into the Pi? Check with: ls /dev/v4l/by-id/")
-        return
+        return "No USB camera found. Is it plugged into the Pi? Check with: ls /dev/v4l/by-id/"
+    # The camera picks its nearest size if it can't do photo_resolution. -S 20 skips
+    # 20 frames so auto-exposure settles; --jpeg 95 keeps the quality high.
+    result = subprocess.run(
+        ["fswebcam", "-q", "-d", device, "-r", photo_resolution, "--no-banner", "-S", "20", "--jpeg", "95", path],
+        capture_output=True, text=True, timeout=30,
+    )
+    if result.returncode != 0 or not os.path.exists(path):
+        return f"The camera failed: {(result.stderr or result.stdout).strip() or 'no image written'}"
+    return None
 
+
+def flatten_fisheye(image):
+    """Flattened copy of a fisheye photo (see fisheye.py), or None with the reason printed."""
+    try:
+        import fisheye  # needs OpenCV, which only the Pi setup installs
+    except ImportError:
+        print("(OpenCV not installed - photo not flattened. On the Pi: re-run pi/setup_pi.sh)")
+        return None
+    try:
+        flat = fisheye.flatten_if_calibrated(image)
+    except Exception as exc:
+        print(f"Could not flatten the photo: {exc}")
+        return None
+    if flat is None:
+        print("(Camera not calibrated yet - photo not flattened. See docs/FLYING.md, 'Fisheye camera')")
+    return flat
+
+
+def cmd_photo(drone, args):
     os.makedirs(PHOTOS_DIR, exist_ok=True)
     name = time.strftime("photo_%Y-%m-%d_%H-%M-%S")
     image = os.path.join(PHOTOS_DIR, name + ".jpg")
     pos = drone.position()  # note the position now; the camera takes a couple of seconds
     hud = drone.state.get("VFR_HUD")
-    # -S 10: skip 10 frames so the camera's auto-exposure settles first
-    result = subprocess.run(
-        ["fswebcam", "-q", "-d", device, "-r", "1280x720", "--no-banner", "-S", "10", image],
-        capture_output=True, text=True, timeout=30,
-    )
-    if result.returncode != 0 or not os.path.exists(image):
-        print(f"The camera failed: {(result.stderr or result.stdout).strip() or 'no image written'}")
+    error = capture_usb_photo(image)
+    if error:
+        print(error)
         return
+    flat = flatten_fisheye(image)
 
     valid = pos is not None and drone.gps_fix() >= 3 and pos[:2] != (0, 0)
     with open(os.path.join(PHOTOS_DIR, name + ".txt"), "w") as f:
         f.write(f"image: {name}.jpg\n")
+        if flat:
+            f.write(f"flat_image: {os.path.basename(flat)}\n")
         if pos:
             f.write(f"latitude: {pos[0]:.7f}\nlongitude: {pos[1]:.7f}\naltitude_above_home_m: {pos[2]:.1f}\n")
         f.write(f"heading_deg: {hud.heading if hud else 'unknown'}\n")
         f.write(f"position_valid: {'yes' if valid else 'NO - no GPS fix'}\n")
     print(f"Photo saved: {image}")
+    if flat:
+        print(f"Flat photo : {flat}")
     print(f"GPS saved  : {os.path.join(PHOTOS_DIR, name + '.txt')}" + ("" if valid else "  (no GPS fix - position not valid)"))
 
 
@@ -515,6 +544,7 @@ HANDLERS = {name: globals()[f"cmd_{name}"] for name in COMMANDS if name != "quit
 
 
 def main():
+    global camera_device, photo_resolution
     parser = argparse.ArgumentParser(description="Console for controlling the MARS drone over MAVLink.")
     parser.add_argument(
         "address", nargs="?", default=os.environ.get("DRONE_ADDRESS", f"tcp:127.0.0.1:{DEFAULT_PORT}"),
@@ -522,9 +552,10 @@ def main():
     )
     parser.add_argument("--baud", type=int, default=57600, help="baud rate, only used for serial ports")
     parser.add_argument("--camera", help="USB camera device for 'photo', e.g. /dev/video1 (default: find it)")
+    parser.add_argument("--resolution", default=photo_resolution, help=f"photo size (default {photo_resolution})")
     opts = parser.parse_args()
-    global camera_device
     camera_device = opts.camera
+    photo_resolution = opts.resolution
 
     address = normalise_address(opts.address)
     print(f"Connecting to {address} ...")

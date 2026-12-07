@@ -30,7 +30,7 @@ apt-get install -y python3-venv python3-pip python3-dev git tmux
 # Camera programs: rpicam-apps for the Pi camera module (libcamera-apps on older
 # OS versions), fswebcam for USB webcams.
 apt-get install -y rpicam-apps || apt-get install -y libcamera-apps || true
-apt-get install -y fswebcam || true
+apt-get install -y fswebcam v4l-utils || true
 # ModemManager probes USB serial devices and can grab the Pixhawk's port.
 apt-get purge -y modemmanager || true
 
@@ -38,6 +38,8 @@ echo "==> Creating Python environment in $INSTALL_DIR/venv"
 python3 -m venv "$INSTALL_DIR/venv"
 "$INSTALL_DIR/venv/bin/pip" install --upgrade pip
 "$INSTALL_DIR/venv/bin/pip" install MAVProxy pymavlink pyserial
+# OpenCV flattens the fisheye USB camera's photos (fisheye.py)
+"$INSTALL_DIR/venv/bin/pip" install opencv-python-headless numpy
 
 echo "==> Enabling the GPIO serial port"
 # Turn off the login console on the serial port, turn the port itself on.

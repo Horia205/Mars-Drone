@@ -216,6 +216,40 @@ GPS saved  : /home/<user>/mars-drone/photos/photo_<date>_<time>.txt
 - If it says *No USB camera found*, check the camera is plugged in: `ls /dev/v4l/by-id/` on the Pi should list a `usb-...` entry. To choose a camera yourself, add `--camera /dev/videoN` to the start command.
 - `fswebcam`, the camera program, is installed by `pi/setup_pi.sh`. On an older setup: `sudo apt install fswebcam`.
 
+### Fisheye camera: flattening the round photos
+
+Our USB camera has a 180° **fisheye** lens: it bends straight lines into curves, so photos look round. `fisheye.py` fixes this. You **calibrate the camera once** by taking photos of a printed checkerboard; after that, the `photo` command (and Flight2/Flight3) saves a **flattened copy** next to every photo: `photo_<date>_<time>_flat.jpg`. The original is always kept.
+
+**1. Make and print the checkerboard.** On the laptop or the Pi:
+
+```bash
+/opt/mars-drone/venv/bin/python fisheye.py board board.png
+```
+
+On the laptop, use `python` instead of `/opt/mars-drone/venv/bin/python`. Print `board.png` filling a whole page, and tape it to stiff, **flat** card. A bent board gives a bad calibration.
+
+**2. Calibrate, on the Pi**, with the USB camera mounted the way it flies:
+
+```bash
+cd ~/mars-drone && /opt/mars-drone/venv/bin/python fisheye.py calibrate
+```
+
+It asks for 15 photos; press Enter for each one. Hold the board 0.5–1 m away and move it between photos: the centre, **all four corners and the edges** (the edges are where the lens bends most), and tilted different ways. It says *Board found* for each good photo, and asks again when the board can't be found.
+
+At the end it saves `camera_calibration.json` and prints the average error. **Under 1 pixel is good.** If it's higher, calibrate again with steadier, better-spread photos.
+
+**3. Done.** From now on every `photo` also saves the `_flat.jpg`. To flatten photos taken before calibrating:
+
+```bash
+/opt/mars-drone/venv/bin/python fisheye.py undistort photos/*.jpg
+```
+
+Things to know:
+- A full 180° view can't become a completely flat photo; the edges would stretch to infinity. So the flat copy **crops to a clean rectangle** in the middle of the view. To keep a little more of the sides, add `--balance 0.2` to the `undistort` command; you get small black notches at the top and bottom, where the lens saw nothing. Higher values shrink the useful picture, so they aren't worth it with a 180° lens.
+- The outer part of a fisheye photo is squeezed by the lens, so it stays softer than the centre even after flattening. Keep what matters in the middle of the view.
+- Calibrate at the **same resolution** you take photos at. Photos are taken at 1920×1080, or the camera's nearest size. To see the sizes your camera supports: `v4l2-ctl --list-formats-ext -d /dev/video0` (use your camera's device).
+- Recalibrate if the camera or its lens changes.
+
 ---
 
 ## Part 4: Photo mission (take off to 20 m, face north, photo + GPS, land)
