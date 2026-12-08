@@ -4,7 +4,8 @@
 #   sudo bash pi/setup_pi.sh
 #
 # What it does:
-#   1. installs Python + MAVProxy into /opt/mars-drone/venv
+#   1. installs the system programs, and the Python packages in requirements.txt
+#      into /opt/mars-drone/venv and for your user's normal python3
 #   2. enables the GPIO serial port the Pixhawk is wired to (and frees it
 #      from Bluetooth and the serial login console)
 #   3. installs a service that starts at boot and forwards MAVLink from the
@@ -37,9 +38,16 @@ apt-get purge -y modemmanager || true
 echo "==> Creating Python environment in $INSTALL_DIR/venv"
 python3 -m venv "$INSTALL_DIR/venv"
 "$INSTALL_DIR/venv/bin/pip" install --upgrade pip
-"$INSTALL_DIR/venv/bin/pip" install MAVProxy pymavlink pyserial
-# OpenCV flattens the fisheye USB camera's photos (fisheye.py)
-"$INSTALL_DIR/venv/bin/pip" install opencv-python-headless numpy
+# Every Python package the code needs is listed in requirements.txt.
+"$INSTALL_DIR/venv/bin/pip" install -r "$REPO_DIR/requirements.txt"
+
+echo "==> Installing the same packages for $RUN_USER's normal python3"
+# So `python3 Flight3.py` works too, not only /opt/mars-drone/venv/bin/python.
+# Newer Raspberry Pi OS blocks plain pip installs; --break-system-packages
+# allows it. --user keeps them in ~/.local, away from the system's own Python.
+sudo -u "$RUN_USER" -H python3 -m pip install --user --break-system-packages \
+    -r "$REPO_DIR/requirements.txt" \
+    || echo "    (could not install for $RUN_USER - use /opt/mars-drone/venv/bin/python instead)"
 
 echo "==> Enabling the GPIO serial port"
 # Turn off the login console on the serial port, turn the port itself on.

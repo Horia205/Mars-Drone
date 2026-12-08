@@ -62,6 +62,15 @@ cd ~/mars-drone && sudo bash pi/setup_pi.sh
 sudo reboot
 ```
 
+> **What gets installed.** Every Python package the code needs is listed in [`requirements.txt`](../requirements.txt), and the setup installs it twice: into `/opt/mars-drone/venv`, and for your user's normal `python3`. So both `/opt/mars-drone/venv/bin/python Flight3.py` and `python3 Flight3.py` work.
+> To install the Python packages by hand, without the setup:
+>
+> ```bash
+> cd ~/mars-drone && python3 -m pip install --user --break-system-packages -r requirements.txt
+> ```
+>
+> Newer Raspberry Pi OS refuses a plain `pip install` with "externally-managed-environment"; `--break-system-packages` tells it to install anyway. The system programs (camera tools, tmux) are listed at the top of `requirements.txt`.
+
 **6. Check it worked.** Wait about a minute, SSH in again (step 1), then run:
 
 ```bash
@@ -87,7 +96,7 @@ sudo systemctl start mars-drone-bridge
 **7. Laptop (once).** Already done on the current laptop. On another laptop, install Python and Git, clone the repository, then:
 
 ```bash
-python -m pip install pymavlink
+python -m pip install -r requirements.txt
 ```
 
 ### Updating the Pi later

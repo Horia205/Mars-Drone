@@ -1,1 +1,28 @@
-pymavlink>=2.4.40
+# Python packages the MARS drone code needs (Pi and laptop).
+#
+# ---- Raspberry Pi: the easy way -------------------------------------------
+#   cd ~/mars-drone && sudo bash pi/setup_pi.sh
+# installs everything below plus the system programs, both into
+# /opt/mars-drone/venv and into the Pi's normal python3.
+#
+# ---- Raspberry Pi: by hand -------------------------------------------------
+# 1. System programs (these are not Python packages, so pip can't install them):
+#      sudo apt update
+#      sudo apt install -y python3-pip python3-venv python3-dev git tmux fswebcam v4l-utils
+#      sudo apt install -y rpicam-apps        # Pi ribbon camera (libcamera-apps on older OS)
+# 2. Python packages for the normal python3, so `python3 Flight3.py` works:
+#      python3 -m pip install --user --break-system-packages -r requirements.txt
+#    Newer Raspberry Pi OS refuses plain `pip install` ("externally-managed-
+#    environment"); --break-system-packages tells pip to install anyway.
+#    It installs for your user only, so it can't break the system's own Python.
+#
+# ---- Laptop -----------------------------------------------------------------
+#   Windows:     python -m pip install -r requirements.txt
+#   Linux/WSL:   python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+#            or  python3 -m pip install --user --break-system-packages -r requirements.txt
+
+pymavlink>=2.4.40          # talks MAVLink to the Pixhawk (every script)
+pyserial>=3.5              # USB / GPIO serial link to the Pixhawk
+MAVProxy>=1.8              # the bridge service on the Pi (pi/setup_pi.sh)
+numpy>=1.24                # used by OpenCV
+opencv-python-headless>=4.8  # flattens the fisheye USB camera's photos (fisheye.py)
